@@ -1,0 +1,680 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id                String            @id @default(cuid())
+  email             String            @unique
+  password          String?
+  role              UserRole          @default(CUSTOMER)
+  status            UserStatus        @default(ACTIVE)
+  emailVerified     DateTime?
+  image             String?
+  createdAt         DateTime          @default(now())
+  updatedAt         DateTime          @updatedAt
+  accounts          Account[]
+  analyticsEvents   AnalyticsEvent[]
+  disputeMessages   DisputeMessage[]
+  disputes          Dispute[]
+  notifications     Notification[]
+  orderItems        OrderItem[]
+  orders            Order[]
+  payouts           Payout[]
+  reviews           ProductReview[]
+  products          Product[]
+  reports           Report[]
+  sessions          Session[]
+  shippingAddresses ShippingAddress[]
+  subscriptions     Subscription[]
+  profile           UserProfile?
+
+  @@map("users")
+}
+
+model UserProfile {
+  id              String    @id @default(cuid())
+  userId          String    @unique
+  firstName       String?
+  lastName        String?
+  phone           String?
+  dateOfBirth     DateTime?
+  avatar          String?
+  businessName    String?
+  businessType    String?
+  taxId           String?
+  businessAddress String?
+  businessPhone   String?
+  website         String?
+  timezone        String    @default("UTC")
+  language        String    @default("en")
+  currency        String    @default("USD")
+  notifications   String    @default("{}")
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+  user            User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("user_profiles")
+}
+
+model Account {
+  id                String  @id @default(cuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String?
+  access_token      String?
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String?
+  session_state     String?
+  user              User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+  @@map("accounts")
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("sessions")
+}
+
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime
+
+  @@unique([identifier, token])
+  @@map("verification_tokens")
+}
+
+model Category {
+  id          String     @id @default(cuid())
+  name        String
+  slug        String     @unique
+  description String?
+  image       String?
+  parentId    String?
+  isActive    Boolean    @default(true)
+  sortOrder   Int        @default(0)
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+  parent      Category?  @relation("CategoryHierarchy", fields: [parentId], references: [id])
+  children    Category[] @relation("CategoryHierarchy")
+  products    Product[]
+
+  @@map("categories")
+}
+
+model Product {
+  id                String          @id @default(cuid())
+  name              String
+  slug              String          @unique
+  description       String?
+  shortDescription  String?
+  sku               String          @unique
+  price             Float
+  comparePrice      Float?
+  costPrice         Float?
+  trackQuantity     Boolean         @default(true)
+  quantity          Int             @default(0)
+  lowStockThreshold Int             @default(10)
+  weight            Float?
+  dimensions        String?
+  metaTitle         String?
+  metaDescription   String?
+  tags              String            @default("[]")
+  status            ProductStatus   @default(ACTIVE)
+  isDigital         Boolean         @default(false)
+  isFeatured        Boolean         @default(false)
+  images            String            @default("[]")
+  thumbnail         String?
+  vendorId          String
+  categoryId        String
+  createdAt         DateTime        @default(now())
+  updatedAt         DateTime        @updatedAt
+  orderItems        OrderItem[]
+  reviews           ProductReview[]
+  category          Category        @relation(fields: [categoryId], references: [id])
+  vendor            User            @relation(fields: [vendorId], references: [id])
+
+  @@map("products")
+}
+
+model ProductReview {
+  id         String   @id @default(cuid())
+  productId  String
+  userId     String
+  rating     Int
+  title      String?
+  comment    String?
+  isVerified Boolean  @default(false)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+  product    Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  user       User     @relation(fields: [userId], references: [id])
+
+  @@unique([productId, userId])
+  @@map("product_reviews")
+}
+
+model Order {
+  id                String           @id @default(cuid())
+  orderNumber       String           @unique
+  customerId        String
+  status            OrderStatus      @default(PENDING)
+  subtotal          Float
+  taxAmount         Float
+  shippingAmount    Float
+  discountAmount    Float
+  total             Float
+  shippingMethodId  String?
+  shippingAddressId String?
+  billingAddressId  String?
+  trackingNumber    String?
+  estimatedDelivery DateTime?
+  deliveredAt       DateTime?
+  notes             String?
+  metadata          String             @default("{}")
+  createdAt         DateTime         @default(now())
+  updatedAt         DateTime         @updatedAt
+  disputes          Dispute[]
+  items             OrderItem[]
+  billingAddress    ShippingAddress? @relation("OrderBillingAddress", fields: [billingAddressId], references: [id])
+  customer          User             @relation(fields: [customerId], references: [id])
+  shippingAddress   ShippingAddress? @relation("OrderShippingAddress", fields: [shippingAddressId], references: [id])
+  shippingMethod    ShippingMethod?  @relation(fields: [shippingMethodId], references: [id])
+  payment           Payment?
+  shipment          Shipment?
+
+  @@map("orders")
+}
+
+model OrderItem {
+  id               String   @id @default(cuid())
+  orderId          String
+  productId        String
+  vendorId         String
+  quantity         Int
+  unitPrice        Float
+  total            Float
+  commissionRate   Float
+  commissionAmount Float
+  vendorEarnings   Float
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+  order            Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  product          Product  @relation(fields: [productId], references: [id])
+  vendor           User     @relation(fields: [vendorId], references: [id])
+
+  @@map("order_items")
+}
+
+model Payment {
+  id                 String        @id @default(cuid())
+  orderId            String        @unique
+  stripePaymentId    String?       @unique
+  amount             Float
+  currency           String        @default("USD")
+  status             PaymentStatus @default(PENDING)
+  method             PaymentMethod @default(CARD)
+  stripeClientSecret String?
+  stripeCustomerId   String?
+  metadata           String          @default("{}")
+  failureReason      String?
+  createdAt          DateTime      @default(now())
+  updatedAt          DateTime      @updatedAt
+  order              Order         @relation(fields: [orderId], references: [id])
+  transactions       Transaction[]
+
+  @@map("payments")
+}
+
+model Transaction {
+  id          String            @id @default(cuid())
+  paymentId   String?
+  payoutId    String?
+  type        TransactionType
+  amount      Float
+  currency    String            @default("USD")
+  status      TransactionStatus @default(PENDING)
+  referenceId String?
+  description String?
+  metadata    String              @default("{}")
+  createdAt   DateTime          @default(now())
+  updatedAt   DateTime          @updatedAt
+  payment     Payment?          @relation(fields: [paymentId], references: [id])
+  payout      Payout?           @relation(fields: [payoutId], references: [id])
+
+  @@map("transactions")
+}
+
+model Payout {
+  id             String        @id @default(cuid())
+  vendorId       String
+  amount         Float
+  currency       String        @default("USD")
+  status         PayoutStatus  @default(PENDING)
+  method         PayoutMethod  @default(BANK_TRANSFER)
+  accountDetails String
+  stripePayoutId String?
+  periodStart    DateTime
+  periodEnd      DateTime
+  description    String?
+  metadata       String          @default("{}")
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+  vendor         User          @relation(fields: [vendorId], references: [id])
+  transactions   Transaction[]
+
+  @@map("payouts")
+}
+
+model ShippingMethod {
+  id            String           @id @default(cuid())
+  name          String
+  description   String?
+  carrier       String
+  serviceCode   String
+  baseRate      Float
+  rateType      ShippingRateType @default(FLAT_RATE)
+  minDays       Int?
+  maxDays       Int?
+  maxWeight     Float?
+  maxDimensions String?
+  isActive      Boolean          @default(true)
+  createdAt     DateTime         @default(now())
+  updatedAt     DateTime         @updatedAt
+  orders        Order[]
+  shipments     Shipment[]
+
+  @@map("shipping_methods")
+}
+
+model ShippingAddress {
+  id             String      @id @default(cuid())
+  userId         String
+  type           AddressType @default(SHIPPING)
+  firstName      String
+  lastName       String
+  company        String?
+  address1       String
+  address2       String?
+  city           String
+  state          String
+  postalCode     String
+  country        String      @default("US")
+  phone          String?
+  isDefault      Boolean     @default(false)
+  createdAt      DateTime    @default(now())
+  updatedAt      DateTime    @updatedAt
+  billingOrders  Order[]     @relation("OrderBillingAddress")
+  shippingOrders Order[]     @relation("OrderShippingAddress")
+  user           User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("shipping_addresses")
+}
+
+model Shipment {
+  id                String         @id @default(cuid())
+  orderId           String         @unique
+  shippingMethodId  String
+  trackingNumber    String?        @unique
+  carrier           String
+  status            ShipmentStatus @default(PENDING)
+  shippedAt         DateTime?
+  estimatedDelivery DateTime?
+  deliveredAt       DateTime?
+  weight            Float?
+  dimensions        String?
+  packageCount      Int            @default(1)
+  trackingEvents    String           @default("[]")
+  shippingCost      Float?
+  insuranceAmount   Float?
+  createdAt         DateTime       @default(now())
+  updatedAt         DateTime       @updatedAt
+  order             Order          @relation(fields: [orderId], references: [id])
+  shippingMethod    ShippingMethod @relation(fields: [shippingMethodId], references: [id])
+
+  @@map("shipments")
+}
+
+model SubscriptionPlan {
+  id            String               @id @default(cuid())
+  name          String
+  description   String?
+  price         Float
+  currency      String               @default("USD")
+  interval      SubscriptionInterval @default(MONTHLY)
+  features      String                 @default("[]")
+  limits        String                 @default("{}")
+  stripePriceId String?              @unique
+  isActive      Boolean              @default(true)
+  createdAt     DateTime             @default(now())
+  updatedAt     DateTime             @updatedAt
+  subscriptions Subscription[]
+
+  @@map("subscription_plans")
+}
+
+model Subscription {
+  id                   String             @id @default(cuid())
+  userId               String
+  planId               String
+  status               SubscriptionStatus @default(ACTIVE)
+  stripeSubscriptionId String?            @unique
+  stripeCustomerId     String?
+  currentPeriodStart   DateTime
+  currentPeriodEnd     DateTime
+  cancelAtPeriodEnd    Boolean            @default(false)
+  canceledAt           DateTime?
+  trialStart           DateTime?
+  trialEnd             DateTime?
+  createdAt            DateTime           @default(now())
+  updatedAt            DateTime           @updatedAt
+  plan                 SubscriptionPlan   @relation(fields: [planId], references: [id])
+  user                 User               @relation(fields: [userId], references: [id])
+
+  @@map("subscriptions")
+}
+
+model Dispute {
+  id          String           @id @default(cuid())
+  orderId     String
+  customerId  String
+  type        DisputeType      @default(ORDER_ISSUE)
+  status      DisputeStatus    @default(OPEN)
+  priority    DisputePriority  @default(MEDIUM)
+  title       String
+  description String
+  resolution  String?
+  resolvedAt  DateTime?
+  resolvedBy  String?
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+  messages    DisputeMessage[]
+  customer    User             @relation(fields: [customerId], references: [id])
+  order       Order            @relation(fields: [orderId], references: [id])
+
+  @@map("disputes")
+}
+
+model DisputeMessage {
+  id          String   @id @default(cuid())
+  disputeId   String
+  userId      String
+  message     String
+  attachments String     @default("[]")
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  dispute     Dispute  @relation(fields: [disputeId], references: [id], onDelete: Cascade)
+  user        User     @relation(fields: [userId], references: [id])
+
+  @@map("dispute_messages")
+}
+
+model AnalyticsEvent {
+  id         String   @id @default(cuid())
+  userId     String?
+  sessionId  String?
+  event      String
+  properties String     @default("{}")
+  page       String?
+  referrer   String?
+  userAgent  String?
+  ipAddress  String?
+  createdAt  DateTime @default(now())
+  user       User?    @relation(fields: [userId], references: [id])
+
+  @@map("analytics_events")
+}
+
+model Report {
+  id        String       @id @default(cuid())
+  name      String
+  type      ReportType
+  createdBy String
+  filters   String         @default("{}")
+  dateRange String
+  data      String?
+  status    ReportStatus @default(PENDING)
+  fileUrl   String?
+  fileSize  Int?
+  createdAt DateTime     @default(now())
+  updatedAt DateTime     @updatedAt
+  creator   User         @relation(fields: [createdBy], references: [id])
+
+  @@map("reports")
+}
+
+model Notification {
+  id        String              @id @default(cuid())
+  userId    String
+  type      NotificationType
+  channel   NotificationChannel @default(IN_APP)
+  title     String
+  message   String
+  data      String                @default("{}")
+  status    NotificationStatus  @default(PENDING)
+  readAt    DateTime?
+  sentAt    DateTime?
+  createdAt DateTime            @default(now())
+  updatedAt DateTime            @updatedAt
+  user      User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("notifications")
+}
+
+model PlatformSetting {
+  id          String              @id @default(cuid())
+  key         String              @unique
+  value       String
+  type        PlatformSettingType @default(STRING)
+  category    String              @default("general")
+  description String?
+  isPublic    Boolean             @default(false)
+  createdAt   DateTime            @default(now())
+  updatedAt   DateTime            @updatedAt
+
+  @@map("platform_settings")
+}
+
+enum UserRole {
+  ADMIN
+  VENDOR
+  CUSTOMER
+  LOGISTICS
+  FINANCE
+}
+
+enum UserStatus {
+  ACTIVE
+  INACTIVE
+  SUSPENDED
+  PENDING_VERIFICATION
+}
+
+enum ProductStatus {
+  DRAFT
+  ACTIVE
+  INACTIVE
+  OUT_OF_STOCK
+  DISCONTINUED
+}
+
+enum OrderStatus {
+  PENDING
+  CONFIRMED
+  PROCESSING
+  SHIPPED
+  DELIVERED
+  CANCELLED
+  REFUNDED
+}
+
+enum PaymentStatus {
+  PENDING
+  PROCESSING
+  SUCCEEDED
+  FAILED
+  CANCELLED
+  REFUNDED
+}
+
+enum PaymentMethod {
+  CARD
+  BANK_TRANSFER
+  DIGITAL_WALLET
+  CASH_ON_DELIVERY
+}
+
+enum TransactionType {
+  PAYMENT
+  REFUND
+  PAYOUT
+  FEE
+  ADJUSTMENT
+}
+
+enum TransactionStatus {
+  PENDING
+  COMPLETED
+  FAILED
+  CANCELLED
+}
+
+enum PayoutStatus {
+  PENDING
+  PROCESSING
+  COMPLETED
+  FAILED
+  CANCELLED
+}
+
+enum PayoutMethod {
+  BANK_TRANSFER
+  PAYPAL
+  STRIPE_EXPRESS
+  CHECK
+}
+
+enum ShippingRateType {
+  FLAT_RATE
+  WEIGHT_BASED
+  PRICE_BASED
+  CALCULATED
+}
+
+enum AddressType {
+  SHIPPING
+  BILLING
+  BOTH
+}
+
+enum ShipmentStatus {
+  PENDING
+  PROCESSING
+  SHIPPED
+  IN_TRANSIT
+  OUT_FOR_DELIVERY
+  DELIVERED
+  EXCEPTION
+  RETURNED
+}
+
+enum SubscriptionInterval {
+  MONTHLY
+  QUARTERLY
+  YEARLY
+}
+
+enum SubscriptionStatus {
+  ACTIVE
+  CANCELLED
+  PAST_DUE
+  UNPAID
+  TRIALING
+}
+
+enum DisputeType {
+  ORDER_ISSUE
+  PAYMENT_ISSUE
+  PRODUCT_QUALITY
+  SHIPPING_ISSUE
+  REFUND_REQUEST
+  OTHER
+}
+
+enum DisputeStatus {
+  OPEN
+  IN_PROGRESS
+  RESOLVED
+  CLOSED
+}
+
+enum DisputePriority {
+  LOW
+  MEDIUM
+  HIGH
+  URGENT
+}
+
+enum ReportType {
+  SALES
+  REVENUE
+  PRODUCTS
+  CUSTOMERS
+  VENDORS
+  ORDERS
+  ANALYTICS
+  CUSTOM
+}
+
+enum ReportStatus {
+  PENDING
+  GENERATING
+  COMPLETED
+  FAILED
+}
+
+enum NotificationType {
+  ORDER_UPDATE
+  PAYMENT_UPDATE
+  PRODUCT_UPDATE
+  SYSTEM_ALERT
+  MARKETING
+  REMINDER
+}
+
+enum NotificationChannel {
+  EMAIL
+  SMS
+  PUSH
+  IN_APP
+}
+
+enum NotificationStatus {
+  PENDING
+  SENT
+  DELIVERED
+  FAILED
+  READ
+}
+
+enum PlatformSettingType {
+  STRING
+  NUMBER
+  BOOLEAN
+  JSON
+}
